@@ -1,0 +1,46 @@
+name: extract-openf1
+
+on:
+  schedule:
+    - cron: "0 6 * * 2"        # every Tuesday 06:00 UTC, after race weekends
+  workflow_dispatch:
+    inputs:
+      seasons:
+        description: "Comma-separated seasons (empty = config default)"
+        required: false
+      only:
+        description: "Comma-separated endpoints (empty = all)"
+        required: false
+
+# Never run two extractions at once: both would write the same manifest.
+concurrency:
+  group: extract-openf1
+  cancel-in-progress: false
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350        # GitHub kills jobs at 360 min
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+      VOLUME_ROOT: ${{ vars.VOLUME_ROOT || '/Volumes/f1/raw/landing' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+      - name: Extract (stops cleanly before the job limit; next run resumes)
+        env:   # inputs go through env vars, never pasted into the script (avoids injection)
+          IN_SEASONS: ${{ inputs.seasons }}
+          IN_ONLY: ${{ inputs.only }}
+        run: |
+          ARGS=(--target volume --root "$VOLUME_ROOT" --max-minutes 330)
+          [ -n "$IN_SEASONS" ] && ARGS+=(--seasons "$IN_SEASONS")
+          [ -n "$IN_ONLY" ] && ARGS+=(--only "$IN_ONLY")
+          python -m openf1_extract.extract "${ARGS[@]}"
+      - name: Coverage report
+        if: always()
+        run: python -m openf1_extract.profile --target volume --root "$VOLUME_ROOT" >> "$GITHUB_STEP_SUMMARY"

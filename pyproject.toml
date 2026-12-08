@@ -1,0 +1,17 @@
+[project]
+name = "f1-lakehouse-openf1"
+version = "0.1.0"
+description = "Batch lakehouse on OpenF1 historical timing data (2023-2026) with Databricks"
+requires-python = ">=3.11"
+dependencies = [
+  "requests>=2.31",
+  "PyYAML>=6.0",
+  "databricks-sdk>=0.30",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

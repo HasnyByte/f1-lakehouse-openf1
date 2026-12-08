@@ -1,0 +1,72 @@
+# Registry of OpenF1 endpoints and how each one is extracted.
+#
+# scope:
+#   year            -> one request per season            (?year=YYYY)
+#   session         -> one request per session           (?session_key=K)
+#   session_driver  -> one request per session x driver  (?session_key=K&driver_number=D)
+#
+# session_types: restrict to sessions whose `session_type` is in this list
+#   (OpenF1 uses "Practice", "Qualifying", "Race"; sprints are "Race"/"Qualifying").
+#   Omit to run for every session.
+#
+# split_by_time: if the API rejects a request as too large, retry it as
+#   smaller time windows (date>= / date<) until it fits.
+
+seasons: [2023, 2024, 2025, 2026]
+
+# Only sessions that ended at least this many hours ago are extracted, so we
+# never touch live data (live access requires the paid Sponsor tier).
+min_hours_since_session_end: 24
+
+endpoints:
+  # --- Reference ---------------------------------------------------------
+  - name: meetings
+    scope: year
+  - name: sessions
+    scope: year
+  - name: drivers
+    scope: session
+
+  # --- Session-level events (small) -------------------------------------
+  - name: laps
+    scope: session
+  - name: pit
+    scope: session
+  - name: stints
+    scope: session
+  - name: position
+    scope: session
+  - name: race_control
+    scope: session
+  - name: weather
+    scope: session
+  - name: session_result
+    scope: session
+  - name: starting_grid
+    scope: session
+  - name: team_radio          # recording URLs only; coverage dropped sharply in 2026
+    scope: session
+  - name: intervals           # race only
+    scope: session
+    session_types: [Race]
+  - name: overtakes           # race only, may be incomplete
+    scope: session
+    session_types: [Race]
+  - name: championship_drivers  # beta, race only
+    scope: session
+    session_types: [Race]
+  - name: championship_teams    # beta, race only
+    scope: session
+    session_types: [Race]
+
+  # --- High-frequency telemetry (~3.7 Hz) -------------------------------
+  # Start with Race + Qualifying to stay inside Free Edition quotas and the
+  # API rate limit; add "Practice" later if needed.
+  - name: car_data
+    scope: session_driver
+    session_types: [Race, Qualifying]
+    split_by_time: true
+  - name: location
+    scope: session_driver
+    session_types: [Race, Qualifying]
+    split_by_time: true
