@@ -5,7 +5,6 @@
 #   keys       -> natural key used to remove duplicates
 #   drop_rules -> row is unusable: dropped from silver, kept in f1.silver.quarantine
 #   warn_rules -> row is suspicious: kept in silver, logged in f1.silver.quarantine as 'warn'
-# 
 
 from functools import reduce
 
