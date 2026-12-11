@@ -1,0 +1,17 @@
+# Lakeflow Declarative Pipeline: landing Volume -> bronze -> silver (all OpenF1 endpoints).
+# Settings mirror the pipeline originally created in the UI (bound with
+# `databricks bundle deployment bind`), so tables and streaming checkpoints are kept.
+resources:
+  pipelines:
+    f1_medallion:
+      name: f1_medallion
+      catalog: ${var.catalog}
+      schema: bronze
+      serverless: true
+      photon: true
+      channel: CURRENT
+      continuous: false
+      root_path: ../pipelines/f1_medallion
+      libraries:
+        - glob:
+            include: ../pipelines/f1_medallion/transformations/**

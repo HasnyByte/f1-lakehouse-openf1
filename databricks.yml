@@ -1,0 +1,21 @@
+# Declarative Automation Bundle for the F1 lakehouse.
+# The workspace host is NOT stored here (public repo): it comes from the CLI profile.
+bundle:
+  name: f1_lakehouse_openf1
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog that holds the bronze/silver/gold schemas.
+    default: f1
+
+sync:
+  exclude:
+    - .venv/**
+    - "**/__pycache__/**"
+
+targets:
+  dev:
+    default: true
