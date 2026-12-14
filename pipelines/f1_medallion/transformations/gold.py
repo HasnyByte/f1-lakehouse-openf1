@@ -119,3 +119,78 @@ def race_story():
             "position", "gap_to_leader_s", "interval_s", "is_lapped",
         )
     )
+
+
+# ---------------------------------------------------------------------------
+# tyre_pace: every race lap with its tyre, plus a flag for laps that show real pace
+# ---------------------------------------------------------------------------
+DRY_AND_WET_COMPOUNDS = ["SOFT", "MEDIUM", "HARD", "INTERMEDIATE", "WET"]
+
+
+@dp.materialized_view(
+    name="f1.gold.tyre_pace",
+    comment="One row per driver per lap of every Race and Sprint with compound, tyre age and pace vs session median. "
+            "Filter is_representative = true for pace and degradation analysis.",
+)
+def tyre_pace():
+    races = (
+        spark.read.table("f1.gold.dim_session")
+        .filter((F.col("is_race") | F.col("is_sprint")) & F.col("round").isNotNull())
+        .select("session_key", "season", "round", "meeting_name", "circuit_short_name", "session_name")
+    )
+
+    # 1. Stints: which tyre a driver used from lap_start to lap_end. The last lap of a stint
+    #    that is followed by another stint is the in-lap (driver slows down to enter the pits).
+    by_stint = Window.partitionBy("session_key", "driver_number").orderBy("stint_number")
+    stints = (
+        spark.read.table("f1.silver.stints")
+        .withColumn("has_next_stint", F.lead("stint_number").over(by_stint).isNotNull())
+        .select("session_key", "driver_number", "stint_number", "compound",
+                "lap_start", "lap_end", "tyre_age_at_start", "has_next_stint")
+    )
+
+    # 2. Give every lap its stint, compound and tyre age.
+    laps = (
+        spark.read.table("f1.silver.laps")
+        .drop("season")
+        .join(F.broadcast(races), "session_key")
+        .join(stints, ["session_key", "driver_number"])
+        .filter(F.col("lap_number").between(F.col("lap_start"), F.col("lap_end")))
+        .withColumn("tyre_age_laps", F.col("tyre_age_at_start") + F.col("lap_number") - F.col("lap_start"))
+        .withColumn("is_in_lap", (F.col("lap_number") == F.col("lap_end")) & F.col("has_next_stint"))
+    )
+
+    # 3. Remove laps that do not show real pace: lap 1, pit out/in laps, bad sector timing, unknown tyres.
+    is_candidate = (
+        (F.col("lap_number") > 1)
+        & ~F.coalesce(F.col("is_pit_out_lap"), F.lit(False))
+        & ~F.coalesce(F.col("is_in_lap"), F.lit(False))
+        & ~F.coalesce(F.col("is_sector_mismatch"), F.lit(False))
+        & F.col("lap_duration").isNotNull()
+        & F.col("compound").isin(*DRY_AND_WET_COMPOUNDS)
+    )
+    laps = laps.withColumn("_candidate", F.coalesce(is_candidate, F.lit(False)))
+
+    # 4. Safety car / VSC / traffic laps are much slower: drop laps > 107% of the session median.
+    medians = (
+        laps.filter("_candidate")
+        .groupBy("session_key")
+        .agg(F.percentile_approx("lap_duration", 0.5).alias("session_median_s"))
+    )
+    drivers = spark.read.table("f1.silver.drivers").select(
+        "session_key", "driver_number", "name_acronym", "team_name", "team_colour")
+
+    return (
+        laps.join(medians, "session_key", "left")
+        .join(drivers, ["session_key", "driver_number"], "left")
+        .withColumn("is_representative", F.coalesce(
+            F.col("_candidate") & (F.col("lap_duration") <= 1.07 * F.col("session_median_s")), F.lit(False)))
+        .withColumn("pace_delta_s", F.round(F.col("lap_duration") - F.col("session_median_s"), 3))
+        .select(
+            "season", "round", "meeting_name", "circuit_short_name", "session_name", "session_key",
+            "driver_number", "name_acronym", "team_name", "team_colour",
+            "lap_number", "stint_number", "compound", "tyre_age_laps",
+            "lap_duration", "session_median_s", "pace_delta_s",
+            "is_pit_out_lap", "is_in_lap", "is_representative",
+        )
+    )
