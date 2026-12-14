@@ -194,3 +194,89 @@ def tyre_pace():
             "is_pit_out_lap", "is_in_lap", "is_representative",
         )
     )
+
+
+# --------------------------------------------------------------------------------------
+# season_standings: championship progress and race-day performance per driver per round
+# --------------------------------------------------------------------------------------
+@dp.materialized_view(
+    name="f1.gold.season_standings",
+    comment="One row per driver per championship round: points and standing after the Grand Prix, "
+            "points scored that weekend (sprint + race), grid vs finish, and race overtakes.",
+)
+def season_standings():
+    weekend_sessions = (
+        spark.read.table("f1.gold.dim_session")
+        .filter((F.col("is_race") | F.col("is_sprint")) & F.col("round").isNotNull())
+    )
+    grand_prix = weekend_sessions.filter("is_race").select(
+        "session_key", "meeting_key", "season", "round", "meeting_name", "circuit_short_name")
+
+    championship = spark.read.table("f1.silver.championship_drivers").select(
+        "session_key", "driver_number", "points_start", "points_current", "position_current")
+
+    # 1. Championship standing after the Grand Prix (the race closes the round).
+    standings = championship.join(F.broadcast(grand_prix), "session_key").select(
+        "session_key", "meeting_key", "season", "round", "meeting_name", "circuit_short_name", "driver_number",
+        F.col("points_current").alias("championship_points"),
+        F.col("position_current").alias("championship_position"),
+    )
+
+    # 2. Points gained this round = standing after this round - standing after the previous round.
+    #    Using round-to-round differences (not per-session deltas) also captures stewards' changes
+    #    applied between sessions, so the weekend points always add up to the final standings.
+    by_round = Window.partitionBy("season", "driver_number").orderBy("round")
+    standings = standings.withColumn(
+        "weekend_points",
+        F.col("championship_points") - F.coalesce(F.lag("championship_points").over(by_round), F.lit(0.0)),
+    )
+
+    # 3. Race result and starting grid. The grid may be stored under the Race or the Qualifying
+    #    session depending on the source, so match it by meeting and prefer the Race one.
+    result = spark.read.table("f1.silver.session_result").select(
+        "session_key", "driver_number", F.col("position").alias("finish_position"),
+        "number_of_laps", "dnf", "dns", "dsq")
+    grid_sessions = (
+        spark.read.table("f1.gold.dim_session")
+        .filter(F.col("session_name").isin("Race", "Qualifying"))
+        .select("session_key", "meeting_key", "session_name")
+    )
+    grid_preference = Window.partitionBy("meeting_key", "driver_number").orderBy(
+        F.when(F.col("session_name") == "Race", 0).otherwise(1))
+    grid = (
+        spark.read.table("f1.silver.starting_grid")
+        .select("session_key", "driver_number", "position")
+        .join(F.broadcast(grid_sessions), "session_key")
+        .withColumn("_pick", F.row_number().over(grid_preference))
+        .filter("_pick = 1")
+        .select("meeting_key", "driver_number", F.col("position").alias("grid_position"))
+    )
+
+    # 4. Overtakes in the Grand Prix: made (as the overtaking driver) and lost (as the overtaken driver).
+    overtakes = spark.read.table("f1.silver.overtakes")
+    made = (overtakes.groupBy("session_key", F.col("overtaking_driver_number").alias("driver_number"))
+            .agg(F.count("*").alias("overtakes_made")))
+    lost = (overtakes.groupBy("session_key", F.col("overtaken_driver_number").alias("driver_number"))
+            .agg(F.count("*").alias("overtakes_lost")))
+
+    drivers = spark.read.table("f1.silver.drivers").select(
+        "session_key", "driver_number", "name_acronym", "full_name", "team_name", "team_colour")
+
+    return (
+        standings
+        .join(result, ["session_key", "driver_number"], "left")
+        .join(grid, ["meeting_key", "driver_number"], "left")
+        .join(made, ["session_key", "driver_number"], "left")
+        .join(lost, ["session_key", "driver_number"], "left")
+        .join(drivers, ["session_key", "driver_number"], "left")
+        .select(
+            "season", "round", "meeting_name", "circuit_short_name", "session_key",
+            "driver_number", "name_acronym", "full_name", "team_name", "team_colour",
+            "grid_position", "finish_position",
+            (F.col("grid_position") - F.col("finish_position")).alias("positions_gained"),
+            "number_of_laps", "dnf", "dns", "dsq",
+            "weekend_points", "championship_points", "championship_position",
+            F.coalesce(F.col("overtakes_made"), F.lit(0)).alias("overtakes_made"),
+            F.coalesce(F.col("overtakes_lost"), F.lit(0)).alias("overtakes_lost"),
+        )
+    )
