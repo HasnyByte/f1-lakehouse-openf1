@@ -280,3 +280,94 @@ def season_standings():
             F.coalesce(F.col("overtakes_lost"), F.lit(0)).alias("overtakes_lost"),
         )
     )
+
+
+# ---------------------------------------------------------------------------
+# race_conditions: weather summary and race-control incidents per race
+# ---------------------------------------------------------------------------
+def _count_if(condition):
+    return F.sum(F.when(condition, 1).otherwise(0))
+
+
+@dp.materialized_view(
+    name="f1.gold.race_conditions",
+    comment="One row per Race and Sprint: weather summary, wet-tyre usage and race-control incidents "
+            "(safety cars, VSC, red flags, penalties, track-limit deletions).",
+)
+def race_conditions():
+    races = (
+        spark.read.table("f1.gold.dim_session")
+        .filter((F.col("is_race") | F.col("is_sprint")) & F.col("round").isNotNull())
+        .select("session_key", "season", "round", "meeting_name", "circuit_short_name",
+                "country_name", "session_name", "date_start")
+    )
+
+    # 1. Weather. Track temperatures outside -10..80 C are sensor errors (found in silver): set them to NULL.
+    weather = (
+        spark.read.table("f1.silver.weather")
+        .withColumn("track_temperature",
+                    F.when(F.col("track_temperature").between(-10, 80), F.col("track_temperature")))
+        .groupBy("session_key")
+        .agg(
+            F.round(F.avg("air_temperature"), 1).alias("air_temp_avg_c"),
+            F.round(F.avg("track_temperature"), 1).alias("track_temp_avg_c"),
+            F.max("track_temperature").alias("track_temp_max_c"),
+            F.round(F.avg("humidity"), 1).alias("humidity_avg_pct"),
+            F.round(F.avg("wind_speed"), 1).alias("wind_speed_avg_ms"),
+            F.round(100 * F.avg((F.col("rainfall") > 0).cast("int")), 1).alias("rain_time_pct"),
+        )
+    )
+
+    # 2. Race control messages. Patterns come from profiling the real messages:
+    # a safety car is "SAFETY CAR DEPLOYED"; a VSC appears as two different texts.
+    # Flags and safety cars after the chequered flag are not race incidents (e.g. a red flag
+    # to close the track after the finish), so they are only counted before it.
+    # Penalties are counted all session long because stewards often decide after the finish.
+    race_control = spark.read.table("f1.silver.race_control")
+    chequered = (
+        race_control.filter(F.col("flag") == "CHEQUERED")
+        .groupBy("session_key")
+        .agg(F.min("date").alias("chequered_at"))
+    )
+    message = F.col("message")
+    in_race = F.col("chequered_at").isNull() | (F.col("date") <= F.col("chequered_at"))
+    incidents = (
+        race_control.join(chequered, "session_key", "left")
+        .groupBy("session_key")
+        .agg(
+            _count_if(in_race & (message == "SAFETY CAR DEPLOYED")).alias("safety_cars"),
+            _count_if(in_race & message.isin("VIRTUAL SAFETY CAR DEPLOYED", "VSC DEPLOYED")).alias("virtual_safety_cars"),
+            _count_if(in_race & (F.col("flag") == "RED")).alias("red_flags"),
+            _count_if(in_race & F.col("flag").isin("YELLOW", "DOUBLE YELLOW")).alias("yellow_flags"),
+            _count_if(in_race & (F.col("flag") == "BLACK AND WHITE")).alias("black_and_white_flags"),
+            _count_if(message.contains("PENALTY FOR CAR")).alias("penalties"),
+            _count_if(message.contains("DELETED") & message.contains("TRACK LIMITS")).alias("track_limit_deletions"),
+        )
+    )
+
+
+    # 3. Share of laps driven on intermediate or wet tyres: the clearest sign of a wet race.
+    tyres = (
+        spark.read.table("f1.gold.tyre_pace")
+        .groupBy("session_key")
+        .agg(F.round(100 * F.avg(F.col("compound").isin("INTERMEDIATE", "WET").cast("int")), 1)
+             .alias("wet_tyre_lap_pct"))
+    )
+
+    incident_cols = ["safety_cars", "virtual_safety_cars", "red_flags", "yellow_flags",
+                     "black_and_white_flags", "penalties", "track_limit_deletions"]
+    return (
+        races.join(weather, "session_key", "left")
+        .join(incidents, "session_key", "left")
+        .join(tyres, "session_key", "left")
+        .fillna(0, subset=incident_cols)
+        .withColumn("is_wet_race", F.coalesce(F.col("wet_tyre_lap_pct") >= 10, F.lit(False)))
+        .withColumn("neutralisations", F.col("safety_cars") + F.col("virtual_safety_cars") + F.col("red_flags"))
+        .select(
+            "season", "round", "meeting_name", "circuit_short_name", "country_name", "session_name",
+            "session_key", "date_start",
+            "air_temp_avg_c", "track_temp_avg_c", "track_temp_max_c", "humidity_avg_pct",
+            "wind_speed_avg_ms", "rain_time_pct", "wet_tyre_lap_pct", "is_wet_race",
+            *incident_cols, "neutralisations",
+        )
+    )
