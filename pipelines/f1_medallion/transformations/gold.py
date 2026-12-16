@@ -371,3 +371,90 @@ def race_conditions():
             *incident_cols, "neutralisations",
         )
     )
+
+# -----------------------------------------------------------------------------------
+# telemetry_compare: car telemetry on each driver's fastest lap (Qualifying and Race)
+# -----------------------------------------------------------------------------------
+@dp.materialized_view(
+    name="f1.gold.telemetry_compare",
+    comment="Telemetry samples (~3.7 Hz) on every driver's fastest clean lap in Qualifying and Race, "
+            "with distance along the lap so drivers can be overlaid, plus track position (x, y).",
+    cluster_by=["session_key", "driver_number"],
+)
+def telemetry_compare():
+    sessions = (
+        spark.read.table("f1.gold.dim_session")
+        .filter(F.col("session_name").isin("Qualifying", "Race") & F.col("round").isNotNull())
+        .select("session_key", "season", "round", "meeting_name", "circuit_short_name", "session_name")
+    )
+
+    # 1. Fastest clean lap per driver per session, with its start and end time.
+    fastest_first = Window.partitionBy("session_key", "driver_number").orderBy("lap_duration")
+    fastest = (
+        spark.read.table("f1.silver.laps")
+        .drop("season")
+        .join(F.broadcast(sessions), "session_key")
+        .filter(F.col("lap_duration").isNotNull() & F.col("date_start").isNotNull()
+                & ~F.coalesce(F.col("is_pit_out_lap"), F.lit(False))
+                & ~F.coalesce(F.col("is_sector_mismatch"), F.lit(False)))
+        .withColumn("_rank", F.row_number().over(fastest_first))
+        .filter("_rank = 1")
+        .withColumn("lap_end", F.expr(
+            "timestamp_millis(unix_millis(date_start) + CAST(lap_duration * 1000 AS BIGINT))"))
+        .select("session_key", "driver_number", "season", "round", "meeting_name", "circuit_short_name",
+                "session_name", "lap_number", "lap_duration", F.col("date_start").alias("lap_start"), "lap_end")
+    )
+    lap_windows = F.broadcast(fastest.select("session_key", "driver_number", "lap_start", "lap_end"))
+
+    # 2. Read only the telemetry inside those laps (a few thousand laps out of ~240M rows).
+    def in_fastest_lap(table, columns):
+        return (
+            spark.read.table(table)
+            .select("session_key", "driver_number", "date", *columns)
+            .join(lap_windows, ["session_key", "driver_number"])
+            .filter((F.col("date") >= F.col("lap_start")) & (F.col("date") <= F.col("lap_end")))
+            .drop("lap_start", "lap_end")
+        )
+
+    car = in_fastest_lap("f1.silver.car_data", ["speed", "throttle", "brake", "n_gear", "rpm", "drs"])
+    location = in_fastest_lap("f1.silver.location", ["x", "y"])
+
+    # 3. car_data and location are sampled at different moments: merge both into one timeline
+    #    and give every car_data sample the last known x/y.
+    by_time = Window.partitionBy("session_key", "driver_number").orderBy("date")
+    so_far = by_time.rowsBetween(Window.unboundedPreceding, Window.currentRow)
+    samples = (
+        car.withColumn("_is_car", F.lit(True))
+        .unionByName(location.withColumn("_is_car", F.lit(False)), allowMissingColumns=True)
+        .withColumn("x", F.last("x", ignorenulls=True).over(so_far))
+        .withColumn("y", F.last("y", ignorenulls=True).over(so_far))
+        .filter("_is_car")
+    )
+
+    # 4. Distance along the lap = running sum of speed x time between samples,
+    #    so two drivers can be compared at the same point of the track.
+    seconds_since_previous = F.coalesce(
+        (F.expr("unix_micros(date)") - F.lag(F.expr("unix_micros(date)")).over(by_time)) / 1e6, F.lit(0.0))
+    samples = (
+        samples
+        .withColumn("_dt_s", seconds_since_previous)
+        .withColumn("distance_m", F.round(F.sum(F.col("speed") / 3.6 * F.col("_dt_s")).over(so_far), 1))
+        .withColumn("lap_time_s", F.round(F.sum("_dt_s").over(so_far), 3))
+        # gear values outside 0..8 are sensor noise (8,437 rows found in silver)
+        .withColumn("n_gear", F.when(F.col("n_gear").between(0, 8), F.col("n_gear")))
+    )
+
+    drivers = spark.read.table("f1.silver.drivers").select(
+        "session_key", "driver_number", "name_acronym", "team_name", "team_colour")
+
+    return (
+        samples
+        .join(F.broadcast(fastest.drop("lap_start", "lap_end")), ["session_key", "driver_number"])
+        .join(drivers, ["session_key", "driver_number"], "left")
+        .select(
+            "season", "round", "meeting_name", "circuit_short_name", "session_name", "session_key",
+            "driver_number", "name_acronym", "team_name", "team_colour", "lap_number", "lap_duration",
+            "date", "lap_time_s", "distance_m",
+            "speed", "throttle", "brake", "n_gear", "rpm", "drs", "x", "y",
+        )
+    )
