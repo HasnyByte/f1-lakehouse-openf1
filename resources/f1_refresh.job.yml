@@ -5,6 +5,10 @@ resources:
     f1_refresh:
       name: f1_refresh
       max_concurrent_runs: 1                # never two refreshes at the same time
+      schedule:                              # time-based trigger
+        quartz_cron_expression: "0 0 12 ? * TUE"   # every Tuesday 12:00
+        timezone_id: UTC                     # same clock as the GitHub Actions cron
+        pause_status: UNPAUSED               # active; set PAUSED to stop it without deleting it
       email_notifications:
         on_failure:
           - ${workspace.current_user.userName}   # resolved at deploy time, no email stored in the repo
