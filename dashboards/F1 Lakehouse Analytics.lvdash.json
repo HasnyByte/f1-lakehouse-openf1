@@ -1,0 +1,183 @@
+{
+  "datasets": [
+    {
+      "name": "39821c12",
+      "displayName": "standings",
+      "queryLines": [
+        "-- Championship progress per driver per round (one row = driver x round)\n",
+        "SELECT\n",
+        "  season, round, meeting_name, circuit_short_name,\n",
+        "  driver_number, name_acronym, full_name, team_name,\n",
+        "  concat('#', team_colour) AS team_color_hex,\n",
+        "  grid_position, finish_position, positions_gained,\n",
+        "  weekend_points, championship_points, championship_position,\n",
+        "  overtakes_made, overtakes_lost, dnf\n",
+        "FROM f1.gold.season_standings"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "0e8eb7e3",
+      "displayName": "Championship",
+      "layout": [
+        {
+          "widget": {
+            "name": "bc56dea8",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "39821c12",
+                  "fields": [
+                    {
+                      "name": "full_name",
+                      "expression": "`full_name`"
+                    },
+                    {
+                      "name": "round",
+                      "expression": "`round`"
+                    },
+                    {
+                      "name": "championship_points",
+                      "expression": "`championship_points`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": "Championship Battle",
+                "description": "Cumulative drivers' championship points after each Grand Prix"
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "round",
+                  "axis": {
+                    "title": "Round"
+                  },
+                  "displayName": "Round",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "championship_points",
+                  "axis": {
+                    "title": "Championship Points"
+                  },
+                  "displayName": "Championship Points",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "full_name",
+                  "legend": {
+                    "title": "Driver"
+                  },
+                  "displayName": "Driver",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "80d3ee43",
+      "displayName": "Global Filters",
+      "layout": [
+        {
+          "widget": {
+            "name": "single-value",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fa40b53712eda5719f970065badc_season",
+                "query": {
+                  "datasetName": "39821c12",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "season_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "INTEGER",
+                    "values": [
+                      {
+                        "value": "2026"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Season",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "season",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fa40b53712eda5719f970065badc_season"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 1,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}

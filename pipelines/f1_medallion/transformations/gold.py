@@ -35,7 +35,7 @@ def dim_session():
             "meeting_name",
             "circuit_short_name",
             "country_name",
-            "session_name",
+            "session_name",                            # e.g. Race, Sprint, Qualifying, Practice 1
             "session_type",
             "date_start",
             "date_end",
@@ -196,9 +196,9 @@ def tyre_pace():
     )
 
 
-# --------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
 # season_standings: championship progress and race-day performance per driver per round
-# --------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
 @dp.materialized_view(
     name="f1.gold.season_standings",
     comment="One row per driver per championship round: points and standing after the Grand Prix, "
@@ -245,7 +245,7 @@ def season_standings():
         F.when(F.col("session_name") == "Race", 0).otherwise(1))
     grid = (
         spark.read.table("f1.silver.starting_grid")
-        .select("session_key", "driver_number", "position")
+        .select("session_key", "driver_number", "position")   # silver also has meeting_key: avoid a duplicate
         .join(F.broadcast(grid_sessions), "session_key")
         .withColumn("_pick", F.row_number().over(grid_preference))
         .filter("_pick = 1")
@@ -259,8 +259,23 @@ def season_standings():
     lost = (overtakes.groupBy("session_key", F.col("overtaken_driver_number").alias("driver_number"))
             .agg(F.count("*").alias("overtakes_lost")))
 
+    # 5. Driver names. First choice: the driver row of this Grand Prix (correct team after mid-season moves).
+    #    Fallback: the driver's latest row in the same season, because championship_drivers also lists
+    #    drivers who did not race that round (replaced, injured, banned) and they have no row for it.
     drivers = spark.read.table("f1.silver.drivers").select(
         "session_key", "driver_number", "name_acronym", "full_name", "team_name", "team_colour")
+    session_season = spark.read.table("f1.gold.dim_session").select("session_key", "season", "date_start")
+    latest_in_season = Window.partitionBy("season", "driver_number").orderBy(F.col("date_start").desc())
+    season_drivers = (
+        drivers.join(F.broadcast(session_season), "session_key")
+        .withColumn("_pick", F.row_number().over(latest_in_season))
+        .filter("_pick = 1")
+        .select("season", "driver_number",
+                F.col("name_acronym").alias("season_name_acronym"),
+                F.col("full_name").alias("season_full_name"),
+                F.col("team_name").alias("season_team_name"),
+                F.col("team_colour").alias("season_team_colour"))
+    )
 
     return (
         standings
@@ -269,9 +284,16 @@ def season_standings():
         .join(made, ["session_key", "driver_number"], "left")
         .join(lost, ["session_key", "driver_number"], "left")
         .join(drivers, ["session_key", "driver_number"], "left")
+        .join(season_drivers, ["season", "driver_number"], "left")
         .select(
-            "season", "round", "meeting_name", "circuit_short_name", "session_key",
-            "driver_number", "name_acronym", "full_name", "team_name", "team_colour",
+            "season", "round", "meeting_name", "circuit_short_name", "session_key", "driver_number",
+            # Last resort: one label per driver number, never one shared "unknown" bucket.
+            F.coalesce("name_acronym", "season_name_acronym",
+                       F.concat(F.lit("#"), F.col("driver_number").cast("string"))).alias("name_acronym"),
+            F.coalesce("full_name", "season_full_name",
+                       F.concat(F.lit("Driver #"), F.col("driver_number").cast("string"))).alias("full_name"),
+            F.coalesce("team_name", "season_team_name").alias("team_name"),
+            F.coalesce("team_colour", "season_team_colour").alias("team_colour"),
             "grid_position", "finish_position",
             (F.col("grid_position") - F.col("finish_position")).alias("positions_gained"),
             "number_of_laps", "dnf", "dns", "dsq",
@@ -319,10 +341,10 @@ def race_conditions():
     )
 
     # 2. Race control messages. Patterns come from profiling the real messages:
-    # a safety car is "SAFETY CAR DEPLOYED"; a VSC appears as two different texts.
-    # Flags and safety cars after the chequered flag are not race incidents (e.g. a red flag
-    # to close the track after the finish), so they are only counted before it.
-    # Penalties are counted all session long because stewards often decide after the finish.
+    #    a safety car is "SAFETY CAR DEPLOYED"; a VSC appears as two different texts.
+    #    Flags and safety cars after the chequered flag are not race incidents (e.g. a red flag
+    #    to close the track after the finish), so they are only counted before it.
+    #    Penalties are counted all session long because stewards often decide after the finish.
     race_control = spark.read.table("f1.silver.race_control")
     chequered = (
         race_control.filter(F.col("flag") == "CHEQUERED")
@@ -344,7 +366,6 @@ def race_conditions():
             _count_if(message.contains("DELETED") & message.contains("TRACK LIMITS")).alias("track_limit_deletions"),
         )
     )
-
 
     # 3. Share of laps driven on intermediate or wet tyres: the clearest sign of a wet race.
     tyres = (
@@ -372,9 +393,10 @@ def race_conditions():
         )
     )
 
-# -----------------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
 # telemetry_compare: car telemetry on each driver's fastest lap (Qualifying and Race)
-# -----------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
 @dp.materialized_view(
     name="f1.gold.telemetry_compare",
     comment="Telemetry samples (~3.7 Hz) on every driver's fastest clean lap in Qualifying and Race, "
