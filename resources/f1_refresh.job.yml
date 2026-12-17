@@ -1,0 +1,14 @@
+# Lakeflow Job: refreshes the whole medallion pipeline (bronze -> silver -> gold).
+# Extraction stays in GitHub Actions (Free Edition blocks outbound calls to api.openf1.org).
+resources:
+  jobs:
+    f1_refresh:
+      name: f1_refresh
+      max_concurrent_runs: 1            # never two refreshes at the same time
+      tasks:
+        - task_key: refresh_medallion
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.f1_medallion.id}
+            full_refresh: false         # incremental update only, never rebuild streaming tables
+          max_retries: 1                # one automatic retry for transient failures
+          min_retry_interval_millis: 300000   # wait 5 minutes before retrying
