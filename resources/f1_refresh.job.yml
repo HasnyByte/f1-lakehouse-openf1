@@ -1,14 +1,38 @@
-# Lakeflow Job: refreshes the whole medallion pipeline (bronze -> silver -> gold).
+# Lakeflow Job: refresh the medallion pipeline, then gate the result with quality checks.
 # Extraction stays in GitHub Actions (Free Edition blocks outbound calls to api.openf1.org).
 resources:
   jobs:
     f1_refresh:
       name: f1_refresh
-      max_concurrent_runs: 1            # never two refreshes at the same time
+      max_concurrent_runs: 1                # never two refreshes at the same time
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}   # resolved at deploy time, no email stored in the repo
       tasks:
         - task_key: refresh_medallion
           pipeline_task:
             pipeline_id: ${resources.pipelines.f1_medallion.id}
-            full_refresh: false         # incremental update only, never rebuild streaming tables
-          max_retries: 1                # one automatic retry for transient failures
-          min_retry_interval_millis: 300000   # wait 5 minutes before retrying
+            full_refresh: false             # incremental update only, never rebuild streaming tables
+          max_retries: 1                    # one automatic retry for transient failures
+          min_retry_interval_millis: 300000 # wait 5 minutes before retrying
+
+        - task_key: check_quality
+          depends_on:
+            - task_key: refresh_medallion
+          notebook_task:
+            notebook_path: ../jobs/check_gold_quality.ipynb
+
+        - task_key: is_data_ok              # if/else: no compute, just compares two values
+          depends_on:
+            - task_key: check_quality
+          condition_task:
+            op: EQUAL_TO
+            left: "{{tasks.check_quality.values.failed_checks}}"
+            right: "0"
+
+        - task_key: report_bad_data         # runs only on the false branch
+          depends_on:
+            - task_key: is_data_ok
+              outcome: "false"
+          notebook_task:
+            notebook_path: ../jobs/report_bad_data.ipynb
