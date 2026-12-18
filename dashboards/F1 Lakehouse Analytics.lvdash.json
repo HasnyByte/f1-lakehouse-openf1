@@ -105,6 +105,21 @@
         "GROUP BY season, meeting_name, session_name, name_acronym, team_name, stint_number, compound\n",
         "ORDER BY season, meeting_name, session_name, name_acronym, stint_number"
       ]
+    },
+    {
+      "name": "ce9168a2",
+      "displayName": "race_conditions_season",
+      "queryLines": [
+        "SELECT season, round, session_name, meeting_name, circuit_short_name,\n",
+        "  concat(lpad(cast(round AS STRING), 2, '0'), ' · ', circuit_short_name) AS race_label,\n",
+        "  air_temp_avg_c, track_temp_avg_c, humidity_avg_pct, rain_time_pct, wet_tyre_lap_pct,\n",
+        "  CAST(is_wet_race AS INT) AS wet_race,\n",
+        "  CASE WHEN is_wet_race THEN 'Wet' ELSE 'Dry' END AS conditions,\n",
+        "  safety_cars, virtual_safety_cars, red_flags, yellow_flags,\n",
+        "  penalties, track_limit_deletions, neutralisations\n",
+        "FROM f1.gold.race_conditions\n",
+        "ORDER BY season, round, session_name"
+      ]
     }
   ],
   "pages": [
@@ -2745,6 +2760,678 @@
             "y": 10,
             "width": 6,
             "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "299e2775",
+      "displayName": "Race Conditions",
+      "layout": [
+        {
+          "widget": {
+            "name": "season",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb11468816d6b1ded129ec5dfbd0_season",
+                "query": {
+                  "datasetName": "ce9168a2",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "season_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "disallowAll": true,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "INTEGER",
+                    "values": [
+                      {
+                        "value": "2026"
+                      }
+                    ]
+                  }
+                }
+              },
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Season"
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "season",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb11468816d6b1ded129ec5dfbd0_season"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "session",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb11468816d6b1ded129ec5dfbd0_session_name",
+                "query": {
+                  "datasetName": "ce9168a2",
+                  "fields": [
+                    {
+                      "name": "session_name",
+                      "expression": "`session_name`"
+                    },
+                    {
+                      "name": "session_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "disallowAll": true,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Race"
+                      }
+                    ]
+                  }
+                }
+              },
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Session",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "session_name",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb11468816d6b1ded129ec5dfbd0_session_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_safety_cars",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ce9168a2",
+                  "fields": [
+                    {
+                      "name": "sum(safety_cars)",
+                      "expression": "SUM(`safety_cars`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Safety Cars"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Safety car deployments before the chequered flag."
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(safety_cars)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_virtual_safety_cars",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ce9168a2",
+                  "fields": [
+                    {
+                      "name": "sum(virtual_safety_cars)",
+                      "expression": "SUM(`virtual_safety_cars`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Virtual Safety Cars"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "VSC periods before the chequered flag."
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(virtual_safety_cars)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_red_flags",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ce9168a2",
+                  "fields": [
+                    {
+                      "name": "sum(red_flags)",
+                      "expression": "SUM(`red_flags`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Red Flags"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Sessions stopped by a red flag."
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(red_flags)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_wet_races",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ce9168a2",
+                  "fields": [
+                    {
+                      "name": "sum(wet_race)",
+                      "expression": "SUM(`wet_race`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Wet Races"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Races with at least 10% of laps on intermediate or wet tyres."
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(wet_race)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 1,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "1fcd9b53",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "## <span style=\"text-align:center;display:block\">Race Conditions</span>"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_race_neutralisations",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ce9168a2",
+                  "fields": [
+                    {
+                      "name": "race_label",
+                      "expression": "`race_label`"
+                    },
+                    {
+                      "name": "sum(safety_cars)",
+                      "expression": "SUM(`safety_cars`)"
+                    },
+                    {
+                      "name": "sum(virtual_safety_cars)",
+                      "expression": "SUM(`virtual_safety_cars`)"
+                    },
+                    {
+                      "name": "sum(red_flags)",
+                      "expression": "SUM(`red_flags`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Race Neutralisations"
+                },
+                "description": {
+                  "value": "Safety cars, virtual safety cars and red flags per race, in calendar order. Taller bars mean more interrupted races.",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "colors": [
+                  "#FFD12E",
+                  "#F28C28",
+                  "#E10600"
+                ],
+                "layout": "stack"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "race_label",
+                  "axis": {
+                    "title": "Round"
+                  },
+                  "displayName": "Round",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "natural-order"
+                    }
+                  }
+                },
+                "y": {
+                  "fields": [
+                    {
+                      "fieldName": "sum(safety_cars)",
+                      "displayName": "Safety Car"
+                    },
+                    {
+                      "fieldName": "sum(virtual_safety_cars)",
+                      "displayName": "VSC"
+                    },
+                    {
+                      "fieldName": "sum(red_flags)",
+                      "displayName": "Red Flag"
+                    }
+                  ],
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "title": "Count"
+                  }
+                },
+                "color": {
+                  "legend": {}
+                },
+                "label": {
+                  "show": true,
+                  "showTotal": false
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "line_temperatures",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ce9168a2",
+                  "fields": [
+                    {
+                      "name": "race_label",
+                      "expression": "`race_label`"
+                    },
+                    {
+                      "name": "avg(track_temp_avg_c)",
+                      "expression": "AVG(`track_temp_avg_c`)"
+                    },
+                    {
+                      "name": "avg(air_temp_avg_c)",
+                      "expression": "AVG(`air_temp_avg_c`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Track & Air Temperature"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Average temperature per race. Track is usually 10-20 °C hotter than air in the sun."
+                }
+              },
+              "version": 3,
+              "mark": {
+                "lineShape": "linear"
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "race_label",
+                  "axis": {
+                    "title": "Round"
+                  },
+                  "displayName": "Round",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "natural-order"
+                    }
+                  }
+                },
+                "y": {
+                  "axis": {
+                    "title": "Temperature (°C)"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "avg(track_temp_avg_c)",
+                      "displayName": "Track"
+                    },
+                    {
+                      "fieldName": "avg(air_temp_avg_c)",
+                      "displayName": "Air"
+                    }
+                  ],
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "legend": {}
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "table_race_control",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ce9168a2",
+                  "fields": [
+                    {
+                      "name": "race_label",
+                      "expression": "`race_label`"
+                    },
+                    {
+                      "name": "conditions",
+                      "expression": "`conditions`"
+                    },
+                    {
+                      "name": "safety_cars",
+                      "expression": "`safety_cars`"
+                    },
+                    {
+                      "name": "virtual_safety_cars",
+                      "expression": "`virtual_safety_cars`"
+                    },
+                    {
+                      "name": "red_flags",
+                      "expression": "`red_flags`"
+                    },
+                    {
+                      "name": "penalties",
+                      "expression": "`penalties`"
+                    },
+                    {
+                      "name": "track_limit_deletions",
+                      "expression": "`track_limit_deletions`"
+                    },
+                    {
+                      "name": "rain_time_pct",
+                      "expression": "`rain_time_pct`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "value": "Race Control Summary",
+                  "fields": []
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Race control incidents and weather per race. Penalties include decisions made after the finish."
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "race_label",
+                    "displayName": "Round"
+                  },
+                  {
+                    "fieldName": "conditions",
+                    "displayName": "Conditions"
+                  },
+                  {
+                    "fieldName": "safety_cars",
+                    "displayName": "SC"
+                  },
+                  {
+                    "fieldName": "virtual_safety_cars",
+                    "displayName": "VSC"
+                  },
+                  {
+                    "fieldName": "red_flags",
+                    "displayName": "Red"
+                  },
+                  {
+                    "fieldName": "penalties",
+                    "displayName": "Penalties"
+                  },
+                  {
+                    "fieldName": "track_limit_deletions",
+                    "displayName": "Track Limits"
+                  },
+                  {
+                    "fieldName": "rain_time_pct",
+                    "displayName": "Rain %"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 11,
+            "width": 6,
+            "height": 6
           }
         }
       ],
