@@ -14,6 +14,71 @@
         "  overtakes_made, overtakes_lost, dnf\n",
         "FROM f1.gold.season_standings"
       ]
+    },
+    {
+      "name": "c755a426",
+      "displayName": "race_laps",
+      "queryLines": [
+        "-- One row per driver per lap of every Race and Sprint, with helper columns for the charts\n",
+        "SELECT\n",
+        "  rs.season, rs.round, rs.meeting_name, rs.session_name, rs.session_key,\n",
+        "  rs.driver_number, rs.name_acronym, rs.full_name, rs.team_name,\n",
+        "  rs.lap_number, rs.position, rs.gap_to_leader_s, rs.interval_s, rs.is_lapped,\n",
+        "  -- clean lap time: no lap 1, no pit out-lap, no sector timing errors\n",
+        "  CASE WHEN rs.lap_number > 1\n",
+        "        AND NOT coalesce(rs.is_pit_out_lap, false)\n",
+        "        AND NOT coalesce(rs.is_sector_mismatch, false)\n",
+        "       THEN rs.lap_duration END                                      AS clean_lap_s,\n",
+        "  -- 1 when the driver left the pits on this lap (= one pit stop)\n",
+        "  CAST(coalesce(rs.is_pit_out_lap, false) AND rs.lap_number > 1 AS INT) AS pit_stop,\n",
+        "  -- true on the last lap each driver completed (= final classification row)\n",
+        "  rs.lap_number = max(rs.lap_number) OVER (PARTITION BY rs.session_key, rs.driver_number) AS is_final_lap,\n",
+        "  -- the leader is 0 s behind itself\n",
+        "  CASE WHEN rs.position = 1 THEN 0.0 ELSE rs.gap_to_leader_s END     AS gap_s,\n",
+        "  -- readable result for the classification table (official status first)\n",
+        "  CASE\n",
+        "    WHEN sr.dsq                         THEN 'DSQ'\n",
+        "    WHEN sr.dns                         THEN 'DNS'\n",
+        "    WHEN sr.dnf                         THEN 'DNF'\n",
+        "    WHEN rs.position = 1                THEN 'Leader'\n",
+        "    WHEN rs.gap_to_leader_s IS NOT NULL THEN concat('+', format_number(rs.gap_to_leader_s, 3), ' s')\n",
+        "    WHEN rs.is_lapped                   THEN 'Lapped'\n",
+        "    ELSE '–'\n",
+        "  END                                                                AS gap_display,\n",
+        "  coalesce(cast(rs.position AS STRING), 'DNF')                       AS pos_display,\n",
+        "  coalesce(rs.position, 99)                                          AS pos_sort\n",
+        "FROM f1.gold.race_story rs\n",
+        "LEFT JOIN f1.silver.session_result sr          -- official result: who retired, did not start or was disqualified\n",
+        "  ON sr.session_key = rs.session_key AND sr.driver_number = rs.driver_number"
+      ]
+    },
+    {
+      "name": "a5ef6e9a",
+      "displayName": "race_classification",
+      "queryLines": [
+        "WITH last_lap AS (\n",
+        "  SELECT rs.*,\n",
+        "         max(rs.lap_number) OVER (PARTITION BY rs.session_key, rs.driver_number) AS laps\n",
+        "  FROM f1.gold.race_story rs\n",
+        ")\n",
+        "SELECT l.season, l.meeting_name, l.session_name,\n",
+        "  CASE WHEN sr.dsq THEN 'DSQ' WHEN sr.dns THEN 'DNS' WHEN sr.dnf THEN 'DNF'\n",
+        "       ELSE cast(l.position AS STRING) END AS pos,\n",
+        "  CASE WHEN sr.dsq OR sr.dns OR sr.dnf OR l.position IS NULL THEN 100 - l.laps\n",
+        "       ELSE l.position END AS pos_sort,\n",
+        "  l.name_acronym AS driver, l.team_name AS team,\n",
+        "  CASE WHEN sr.dsq OR sr.dns OR sr.dnf THEN '–'\n",
+        "       WHEN l.position = 1 THEN 'Leader'\n",
+        "       WHEN l.gap_to_leader_s IS NOT NULL THEN concat('+', format_number(l.gap_to_leader_s, 3), ' s')\n",
+        "       WHEN l.is_lapped THEN concat('+', max(l.laps) OVER (PARTITION BY l.session_key) - l.laps, ' Lap(s)')\n",
+        "       ELSE '–' END AS gap,\n",
+        "  l.laps\n",
+        "FROM last_lap l\n",
+        "LEFT JOIN f1.silver.session_result sr\n",
+        "  ON sr.session_key = l.session_key AND sr.driver_number = l.driver_number\n",
+        "WHERE l.lap_number = l.laps\n",
+        "ORDER BY l.season, l.meeting_name, l.session_name, pos_sort"
+      ]
     }
   ],
   "pages": [
@@ -31,8 +96,8 @@
                   "datasetName": "39821c12",
                   "fields": [
                     {
-                      "name": "full_name",
-                      "expression": "`full_name`"
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
                     },
                     {
                       "name": "round",
@@ -51,10 +116,19 @@
               "frame": {
                 "showTitle": true,
                 "showDescription": true,
-                "title": "Championship Battle",
-                "description": "Cumulative drivers' championship points after each Grand Prix"
+                "title": {
+                  "value": "Championship Battle",
+                  "fields": []
+                },
+                "description": {
+                  "value": "Cumulative drivers' championship points after each Grand Prix",
+                  "fields": []
+                }
               },
               "version": 3,
+              "mark": {
+                "lineShape": "linear"
+              },
               "widgetType": "line",
               "encodings": {
                 "x": {
@@ -78,7 +152,7 @@
                   }
                 },
                 "color": {
-                  "fieldName": "full_name",
+                  "fieldName": "name_acronym",
                   "legend": {
                     "title": "Driver"
                   },
@@ -86,6 +160,9 @@
                   "scale": {
                     "type": "categorical"
                   }
+                },
+                "label": {
+                  "show": false
                 }
               },
               "data": {
@@ -95,22 +172,732 @@
           },
           "position": {
             "x": 0,
-            "y": 0,
+            "y": 4,
             "width": 12,
             "height": 6
           }
-        }
-      ],
-      "pageType": "PAGE_TYPE_CANVAS",
-      "layoutVersion": "GRID_V1"
-    },
-    {
-      "name": "80d3ee43",
-      "displayName": "Global Filters",
-      "layout": [
+        },
         {
           "widget": {
-            "name": "single-value",
+            "name": "kpi_grand_prix",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "39821c12",
+                  "fields": [
+                    {
+                      "name": "countdistinct(round)",
+                      "expression": "COUNT(DISTINCT `round`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Grand Prix"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(round)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_drivers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "39821c12",
+                  "fields": [
+                    {
+                      "name": "countdistinct(driver_number)",
+                      "expression": "COUNT(DISTINCT `driver_number`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Drivers"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(driver_number)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_overtakes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "39821c12",
+                  "fields": [
+                    {
+                      "name": "sum(overtakes_made)",
+                      "expression": "SUM(`overtakes_made`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Overtakes"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(overtakes_made)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_leader_points",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "39821c12",
+                  "fields": [
+                    {
+                      "name": "max(championship_points)",
+                      "expression": "MAX(`championship_points`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Leader Points",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(championship_points)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ef3b5373",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "# <span style=\"text-align:center;display:block;\">F1 Championship Overview</span>\n",
+                    "\n",
+                    "<span style=\"text-align:center;display:block;\">Title fight, final standings and race-day performance (OpenF1 data, 2023–2026).</span>"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 9,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_final_standings",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "39821c12",
+                  "fields": [
+                    {
+                      "name": "team_name",
+                      "expression": "`team_name`"
+                    },
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "sum(weekend_points)",
+                      "expression": "SUM(`weekend_points`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Final Standings"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Total points scored in the season (Sprint + Grand Prix)."
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "name_acronym",
+                  "axis": {
+                    "title": "Driver"
+                  },
+                  "displayName": "Driver",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(weekend_points)",
+                  "axis": {
+                    "title": "Points"
+                  },
+                  "displayName": "Points",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "team_name",
+                  "displayName": "Team",
+                  "scale": {
+                    "mappings": [
+                      {
+                        "color": "#FF8000",
+                        "value": "McLaren"
+                      },
+                      {
+                        "color": "#ED1131",
+                        "value": "Ferrari"
+                      },
+                      {
+                        "color": "#27F4D2",
+                        "value": "Mercedes"
+                      },
+                      {
+                        "color": "#4781D7",
+                        "value": "Red Bull Racing"
+                      },
+                      {
+                        "color": "#229971",
+                        "value": "Aston Martin"
+                      },
+                      {
+                        "color": "#00A1E8",
+                        "value": "Alpine"
+                      },
+                      {
+                        "color": "#6C98FF",
+                        "value": "Racing Bulls"
+                      },
+                      {
+                        "color": "#64C4FF",
+                        "value": "Williams"
+                      },
+                      {
+                        "color": "#52E252",
+                        "value": "Kick Sauber"
+                      },
+                      {
+                        "color": "#B6BABD",
+                        "value": "Haas F1 Team"
+                      }
+                    ],
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_team_points",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "39821c12",
+                  "fields": [
+                    {
+                      "name": "team_name",
+                      "expression": "`team_name`"
+                    },
+                    {
+                      "name": "sum(weekend_points)",
+                      "expression": "SUM(`weekend_points`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showDescription": true,
+                "showTitle": true,
+                "title": {
+                  "value": "Team Points",
+                  "fields": []
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Sum of both drivers' points per team."
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "team_name",
+                  "axis": {
+                    "title": "Team"
+                  },
+                  "displayName": "Team",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(weekend_points)",
+                  "axis": {
+                    "title": "Points"
+                  },
+                  "displayName": "Points",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "team_name",
+                  "legend": {
+                    "hide": true
+                  },
+                  "scale": {
+                    "mappings": [
+                      {
+                        "color": "#FF8000",
+                        "value": "McLaren"
+                      },
+                      {
+                        "color": "#ED1131",
+                        "value": "Ferrari"
+                      },
+                      {
+                        "color": "#27F4D2",
+                        "value": "Mercedes"
+                      },
+                      {
+                        "color": "#4781D7",
+                        "value": "Red Bull Racing"
+                      },
+                      {
+                        "color": "#229971",
+                        "value": "Aston Martin"
+                      },
+                      {
+                        "color": "#00A1E8",
+                        "value": "Alpine"
+                      },
+                      {
+                        "color": "#6C98FF",
+                        "value": "Racing Bulls"
+                      },
+                      {
+                        "color": "#64C4FF",
+                        "value": "Williams"
+                      },
+                      {
+                        "color": "#52E252",
+                        "value": "Kick Sauber"
+                      },
+                      {
+                        "color": "#B6BABD",
+                        "value": "Haas F1 Team"
+                      }
+                    ],
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 10,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_overtake_kings",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "39821c12",
+                  "fields": [
+                    {
+                      "name": "team_name",
+                      "expression": "`team_name`"
+                    },
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "sum(overtakes_made)",
+                      "expression": "SUM(`overtakes_made`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Overtake Kings"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "On-track overtakes made during Grand Prix races."
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "name_acronym",
+                  "axis": {
+                    "title": "Driver"
+                  },
+                  "displayName": "Driver",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(overtakes_made)",
+                  "axis": {
+                    "title": "Overtakes"
+                  },
+                  "displayName": "Overtakes",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "team_name",
+                  "displayName": "Team",
+                  "scale": {
+                    "mappings": [
+                      {
+                        "color": "#FF8000",
+                        "value": "McLaren"
+                      },
+                      {
+                        "color": "#ED1131",
+                        "value": "Ferrari"
+                      },
+                      {
+                        "color": "#27F4D2",
+                        "value": "Mercedes"
+                      },
+                      {
+                        "color": "#4781D7",
+                        "value": "Red Bull Racing"
+                      },
+                      {
+                        "color": "#229971",
+                        "value": "Aston Martin"
+                      },
+                      {
+                        "color": "#00A1E8",
+                        "value": "Alpine"
+                      },
+                      {
+                        "color": "#6C98FF",
+                        "value": "Racing Bulls"
+                      },
+                      {
+                        "color": "#64C4FF",
+                        "value": "Williams"
+                      },
+                      {
+                        "color": "#52E252",
+                        "value": "Kick Sauber"
+                      },
+                      {
+                        "color": "#B6BABD",
+                        "value": "Haas F1 Team"
+                      }
+                    ],
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "bar_race_day_climbers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "39821c12",
+                  "fields": [
+                    {
+                      "name": "team_name",
+                      "expression": "`team_name`"
+                    },
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "avg(positions_gained)",
+                      "expression": "AVG(`positions_gained`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Race-day Climbers"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Average places gained from grid to finish (negative = lost places)."
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "name_acronym",
+                  "axis": {
+                    "title": "Driver"
+                  },
+                  "displayName": "Driver",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(positions_gained)",
+                  "axis": {
+                    "title": "Avg Positions Gained"
+                  },
+                  "displayName": "Avg Positions Gained",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "team_name",
+                  "displayName": "Team",
+                  "scale": {
+                    "mappings": [
+                      {
+                        "color": "#FF8000",
+                        "value": "McLaren"
+                      },
+                      {
+                        "color": "#ED1131",
+                        "value": "Ferrari"
+                      },
+                      {
+                        "color": "#27F4D2",
+                        "value": "Mercedes"
+                      },
+                      {
+                        "color": "#4781D7",
+                        "value": "Red Bull Racing"
+                      },
+                      {
+                        "color": "#229971",
+                        "value": "Aston Martin"
+                      },
+                      {
+                        "color": "#00A1E8",
+                        "value": "Alpine"
+                      },
+                      {
+                        "color": "#6C98FF",
+                        "value": "Racing Bulls"
+                      },
+                      {
+                        "color": "#64C4FF",
+                        "value": "Williams"
+                      },
+                      {
+                        "color": "#52E252",
+                        "value": "Kick Sauber"
+                      },
+                      {
+                        "color": "#B6BABD",
+                        "value": "Haas F1 Team"
+                      }
+                    ],
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": false
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 16,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "season",
             "queries": [
               {
                 "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fa40b53712eda5719f970065badc_season",
@@ -163,15 +950,987 @@
             }
           },
           "position": {
-            "x": 0,
+            "x": 9,
             "y": 0,
-            "width": 1,
-            "height": 2
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "team1",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fa40b53712eda5719f970065badc_team_name",
+                "query": {
+                  "datasetName": "39821c12",
+                  "fields": [
+                    {
+                      "name": "team_name",
+                      "expression": "`team_name`"
+                    },
+                    {
+                      "name": "team_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Team",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "team_name",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fa40b53712eda5719f970065badc_team_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 1,
+            "width": 3,
+            "height": 1
           }
         }
       ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "80d3ee43",
+      "displayName": "Global Filters",
       "pageType": "PAGE_TYPE_GLOBAL_FILTERS",
       "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "603800f1",
+      "displayName": "Race Story",
+      "layout": [
+        {
+          "widget": {
+            "name": "78a3b936",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "# <span style=\"text-align:center;display:block;\">Race Story</span>\n",
+                    "\n",
+                    "<span style=\"text-align:center;display:block;\">How a single race unfolded lap by lap: positions, gaps, pit stops and pace.</span>"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "season",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fa60cd3c16a0bac2021e8bae4fad_season",
+                "query": {
+                  "datasetName": "c755a426",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "season_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fadd8c301e37a85fc008aed22c0e_season",
+                "query": {
+                  "datasetName": "a5ef6e9a",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "season_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "INTEGER",
+                    "values": [
+                      {
+                        "value": "2026"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Season",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "season",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fa60cd3c16a0bac2021e8bae4fad_season"
+                  },
+                  {
+                    "fieldName": "season",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fadd8c301e37a85fc008aed22c0e_season"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "grand-prix",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fa60cd3c16a0bac2021e8bae4fad_meeting_name",
+                "query": {
+                  "datasetName": "c755a426",
+                  "fields": [
+                    {
+                      "name": "meeting_name",
+                      "expression": "`meeting_name`"
+                    },
+                    {
+                      "name": "meeting_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fadd8c301e37a85fc008aed22c0e_meeting_name",
+                "query": {
+                  "datasetName": "a5ef6e9a",
+                  "fields": [
+                    {
+                      "name": "meeting_name",
+                      "expression": "`meeting_name`"
+                    },
+                    {
+                      "name": "meeting_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Abu Dhabi Grand Prix"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Grand Prix",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "meeting_name",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fa60cd3c16a0bac2021e8bae4fad_meeting_name"
+                  },
+                  {
+                    "fieldName": "meeting_name",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fadd8c301e37a85fc008aed22c0e_meeting_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "session",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fa60cd3c16a0bac2021e8bae4fad_session_name",
+                "query": {
+                  "datasetName": "c755a426",
+                  "fields": [
+                    {
+                      "name": "session_name",
+                      "expression": "`session_name`"
+                    },
+                    {
+                      "name": "session_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fadd8c301e37a85fc008aed22c0e_session_name",
+                "query": {
+                  "datasetName": "a5ef6e9a",
+                  "fields": [
+                    {
+                      "name": "session_name",
+                      "expression": "`session_name`"
+                    },
+                    {
+                      "name": "session_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Race"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Session",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "session_name",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fa60cd3c16a0bac2021e8bae4fad_session_name"
+                  },
+                  {
+                    "fieldName": "session_name",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fadd8c301e37a85fc008aed22c0e_session_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_laps",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "c755a426",
+                  "fields": [
+                    {
+                      "name": "max(lap_number)",
+                      "expression": "MAX(`lap_number`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Laps"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(lap_number)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "line_position_by_lap",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "c755a426",
+                  "fields": [
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "lap_number",
+                      "expression": "`lap_number`"
+                    },
+                    {
+                      "name": "avg(position)",
+                      "expression": "AVG(`position`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Position by Lap"
+                },
+                "description": {
+                  "value": "Running order at the end of every lap.",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "lineShape": "linear"
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "lap_number",
+                  "axis": {
+                    "title": "Lap"
+                  },
+                  "displayName": "Lap",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(position)",
+                  "axis": {
+                    "title": "Position"
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  },
+                  "displayName": "Position",
+                  "scale": {
+                    "reverse": true,
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "name_acronym",
+                  "legend": {
+                    "title": "Driver"
+                  },
+                  "displayName": "Driver",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": false
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_drivers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "c755a426",
+                  "fields": [
+                    {
+                      "name": "countdistinct(driver_number)",
+                      "expression": "COUNT(DISTINCT `driver_number`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Drivers",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(driver_number)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "line_gap_to_leader",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "c755a426",
+                  "fields": [
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "lap_number",
+                      "expression": "`lap_number`"
+                    },
+                    {
+                      "name": "avg(gap_s)",
+                      "expression": "AVG(`gap_s`)"
+                    },
+                    {
+                      "name": "avg(position)",
+                      "expression": "AVG(`position`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Gap to Leader"
+                },
+                "description": {
+                  "value": "Seconds behind the leader at the end of every lap. Use the Drivers filter to compare a few drivers; hover a line for details.",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "mark": {
+                "lineShape": "linear"
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "lap_number",
+                  "axis": {
+                    "title": "Lap"
+                  },
+                  "displayName": "Lap",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(gap_s)",
+                  "axis": {
+                    "title": "Gap to Leader (s)"
+                  },
+                  "displayName": "Gap to Leader (s)",
+                  "scale": {
+                    "type": "quantitative",
+                    "domain": {
+                      "min": 0,
+                      "type": "custom"
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "name_acronym",
+                  "legend": {
+                    "title": "Driver",
+                    "position": "right"
+                  },
+                  "displayName": "Driver",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": false
+                },
+                "tooltip": {
+                  "content": {
+                    "value": "**{{ field:name_acronym }}** · Lap {{ field:lap_number }}\nPosition: {{ field:`avg(position)` }}\nGap: {{ field:`avg(gap_s)` }} s",
+                    "fields": [
+                      {
+                        "fieldName": "name_acronym",
+                        "queryName": "main_query"
+                      },
+                      {
+                        "fieldName": "lap_number",
+                        "queryName": "main_query"
+                      },
+                      {
+                        "fieldName": "avg(position)",
+                        "queryName": "main_query",
+                        "format": {
+                          "abbreviation": "none",
+                          "decimalPlaces": {
+                            "places": 0,
+                            "type": "exact"
+                          },
+                          "type": "number-plain"
+                        }
+                      },
+                      {
+                        "fieldName": "avg(gap_s)",
+                        "queryName": "main_query",
+                        "format": {
+                          "abbreviation": "none",
+                          "decimalPlaces": {
+                            "places": 2,
+                            "type": "exact"
+                          },
+                          "type": "number-plain"
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_pit_stops",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "c755a426",
+                  "fields": [
+                    {
+                      "name": "sum(pit_stop)",
+                      "expression": "SUM(`pit_stop`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Pit Stops"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(pit_stop)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "table_final_classification",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "a5ef6e9a",
+                  "fields": [
+                    {
+                      "name": "pos",
+                      "expression": "`pos`"
+                    },
+                    {
+                      "name": "driver",
+                      "expression": "`driver`"
+                    },
+                    {
+                      "name": "team",
+                      "expression": "`team`"
+                    },
+                    {
+                      "name": "gap",
+                      "expression": "`gap`"
+                    },
+                    {
+                      "name": "laps",
+                      "expression": "`laps`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Final Classification"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Official finishing order of the selected race."
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "pos",
+                    "displayName": "Pos"
+                  },
+                  {
+                    "fieldName": "driver",
+                    "displayName": "Driver"
+                  },
+                  {
+                    "fieldName": "team",
+                    "displayName": "Team"
+                  },
+                  {
+                    "fieldName": "gap",
+                    "displayName": "Gap"
+                  },
+                  {
+                    "fieldName": "laps",
+                    "displayName": "Laps"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_fastest_lap",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "c755a426",
+                  "fields": [
+                    {
+                      "name": "min(clean_lap_s)",
+                      "expression": "MIN(`clean_lap_s`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Fastest Lap (s)"
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "min(clean_lap_s)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 3,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "scatter_lap_times",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "c755a426",
+                  "fields": [
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "lap_number",
+                      "expression": "`lap_number`"
+                    },
+                    {
+                      "name": "avg(clean_lap_s)",
+                      "expression": "AVG(`clean_lap_s`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Lap Times"
+                },
+                "description": {
+                  "value": "Clean lap times (lap 1, pit out-laps and timing errors excluded); jumps show safety cars and tyre changes.",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "scatter",
+              "encodings": {
+                "x": {
+                  "fieldName": "lap_number",
+                  "axis": {
+                    "title": "Lap"
+                  },
+                  "displayName": "Lap",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(clean_lap_s)",
+                  "axis": {
+                    "title": "Lap Time (s)"
+                  },
+                  "displayName": "Lap Time (s)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "name_acronym",
+                  "legend": {
+                    "title": "Driver"
+                  },
+                  "displayName": "Driver",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "drivers",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fa60cd3c16a0bac2021e8bae4fad_name_acronym",
+                "query": {
+                  "datasetName": "c755a426",
+                  "fields": [
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "name_acronym_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Drivers",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "name_acronym",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fa60cd3c16a0bac2021e8bae4fad_name_acronym"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 2,
+            "width": 3,
+            "height": 1
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "d1b34908",
+      "displayName": "Untitled page",
+      "pageType": "PAGE_TYPE_CANVAS"
     }
   ],
   "uiSettings": {
