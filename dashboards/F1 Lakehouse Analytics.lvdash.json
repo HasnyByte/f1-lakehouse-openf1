@@ -79,6 +79,32 @@
         "WHERE l.lap_number = l.laps\n",
         "ORDER BY l.season, l.meeting_name, l.session_name, pos_sort"
       ]
+    },
+    {
+      "name": "02da5325",
+      "displayName": "tyre_laps",
+      "queryLines": [
+        "SELECT season, meeting_name, session_name, session_key,\n",
+        "  name_acronym, team_name, lap_number, stint_number, compound,\n",
+        "  tyre_age_laps, lap_duration, pace_delta_s, is_representative,\n",
+        "  CASE WHEN is_representative THEN lap_duration END AS clean_lap_s,\n",
+        "  CAST(is_representative AS INT) AS is_clean\n",
+        "FROM f1.gold.tyre_pace"
+      ]
+    },
+    {
+      "name": "717919e7",
+      "displayName": "tyre_stints",
+      "queryLines": [
+        "SELECT season, meeting_name, session_name, name_acronym, team_name,\n",
+        "  stint_number, compound,\n",
+        "  min(lap_number) AS lap_from, max(lap_number) AS lap_to, count(*) AS laps,\n",
+        "  round(avg(CASE WHEN is_representative THEN lap_duration END), 3) AS avg_clean_lap_s,\n",
+        "  CAST(stint_number > 1 AS INT) AS pit_stop\n",
+        "FROM f1.gold.tyre_pace\n",
+        "GROUP BY season, meeting_name, session_name, name_acronym, team_name, stint_number, compound\n",
+        "ORDER BY season, meeting_name, session_name, name_acronym, stint_number"
+      ]
     }
   ],
   "pages": [
@@ -1860,6 +1886,9 @@
                   "scale": {
                     "type": "categorical"
                   }
+                },
+                "label": {
+                  "show": false
                 }
               },
               "data": {
@@ -1929,8 +1958,798 @@
     },
     {
       "name": "d1b34908",
-      "displayName": "Untitled page",
-      "pageType": "PAGE_TYPE_CANVAS"
+      "displayName": "Tyre Strategy",
+      "layout": [
+        {
+          "widget": {
+            "name": "season",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb0e04e91091bb93fddd36267026_season",
+                "query": {
+                  "datasetName": "02da5325",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "season_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb0e13d11e7fb5528ec6ba4c4af0_season",
+                "query": {
+                  "datasetName": "717919e7",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "season_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "disallowAll": true,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "INTEGER",
+                    "values": [
+                      {
+                        "value": "2026"
+                      }
+                    ]
+                  }
+                }
+              },
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Season"
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "season",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb0e04e91091bb93fddd36267026_season"
+                  },
+                  {
+                    "fieldName": "season",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb0e13d11e7fb5528ec6ba4c4af0_season"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "grand-prix",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb0e04e91091bb93fddd36267026_meeting_name",
+                "query": {
+                  "datasetName": "02da5325",
+                  "fields": [
+                    {
+                      "name": "meeting_name",
+                      "expression": "`meeting_name`"
+                    },
+                    {
+                      "name": "meeting_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb0e13d11e7fb5528ec6ba4c4af0_meeting_name",
+                "query": {
+                  "datasetName": "717919e7",
+                  "fields": [
+                    {
+                      "name": "meeting_name",
+                      "expression": "`meeting_name`"
+                    },
+                    {
+                      "name": "meeting_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "disallowAll": true,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Abu Dhabi Grand Prix"
+                      }
+                    ]
+                  }
+                }
+              },
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Grand Prix"
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "meeting_name",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb0e04e91091bb93fddd36267026_meeting_name"
+                  },
+                  {
+                    "fieldName": "meeting_name",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb0e13d11e7fb5528ec6ba4c4af0_meeting_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "session",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb0e04e91091bb93fddd36267026_session_name",
+                "query": {
+                  "datasetName": "02da5325",
+                  "fields": [
+                    {
+                      "name": "session_name",
+                      "expression": "`session_name`"
+                    },
+                    {
+                      "name": "session_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb0e13d11e7fb5528ec6ba4c4af0_session_name",
+                "query": {
+                  "datasetName": "717919e7",
+                  "fields": [
+                    {
+                      "name": "session_name",
+                      "expression": "`session_name`"
+                    },
+                    {
+                      "name": "session_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "disallowAll": true,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Race"
+                      }
+                    ]
+                  }
+                }
+              },
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Session"
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "session_name",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb0e04e91091bb93fddd36267026_session_name"
+                  },
+                  {
+                    "fieldName": "session_name",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb0e13d11e7fb5528ec6ba4c4af0_session_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 7,
+            "y": 0,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "drivers",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb0e04e91091bb93fddd36267026_name_acronym",
+                "query": {
+                  "datasetName": "02da5325",
+                  "fields": [
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "name_acronym_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Drivers"
+                }
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "name_acronym",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb0e04e91091bb93fddd36267026_name_acronym"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 0,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_pit_stops",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "717919e7",
+                  "fields": [
+                    {
+                      "name": "sum(pit_stop)",
+                      "expression": "SUM(`pit_stop`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Pit Stops"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Tyre changes in this session (each new stint = one stop)."
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(pit_stop)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_compounds_used",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "717919e7",
+                  "fields": [
+                    {
+                      "name": "countdistinct(compound)",
+                      "expression": "COUNT(DISTINCT `compound`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Compounds Used"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Different tyre compounds used by all drivers."
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "countdistinct(compound)",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 1,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_clean_laps",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "02da5325",
+                  "fields": [
+                    {
+                      "name": "avg(is_clean)",
+                      "expression": "AVG(`is_clean`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Clean Laps"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Share of laps that show real pace (no lap 1, pit laps, safety car or traffic)."
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(is_clean)",
+                  "format": {
+                    "decimalPlaces": {
+                      "places": 1,
+                      "type": "max"
+                    },
+                    "type": "number-percent"
+                  },
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 1,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "scatter_strategy_timeline",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "02da5325",
+                  "fields": [
+                    {
+                      "name": "compound",
+                      "expression": "`compound`"
+                    },
+                    {
+                      "name": "lap_number",
+                      "expression": "`lap_number`"
+                    },
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Strategy Timeline"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Each dot is one lap; a color change means a pit stop and a new tyre compound."
+                }
+              },
+              "version": 3,
+              "widgetType": "scatter",
+              "encodings": {
+                "x": {
+                  "fieldName": "lap_number",
+                  "axis": {
+                    "title": "Lap"
+                  },
+                  "displayName": "Lap",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "name_acronym",
+                  "axis": {
+                    "title": "Driver"
+                  },
+                  "displayName": "Driver",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "color": {
+                  "fieldName": "compound",
+                  "legend": {
+                    "title": "Compound"
+                  },
+                  "displayName": "Compound",
+                  "scale": {
+                    "mappings": [
+                      {
+                        "color": "#E10600",
+                        "value": "SOFT"
+                      },
+                      {
+                        "color": "#FFD12E",
+                        "value": "MEDIUM"
+                      },
+                      {
+                        "color": "#E8E8E8",
+                        "value": "HARD"
+                      },
+                      {
+                        "color": "#43B02A",
+                        "value": "INTERMEDIATE"
+                      },
+                      {
+                        "color": "#0067AD",
+                        "value": "WET"
+                      }
+                    ],
+                    "type": "categorical"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "line_tyre_degradation",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "02da5325",
+                  "fields": [
+                    {
+                      "name": "compound",
+                      "expression": "`compound`"
+                    },
+                    {
+                      "name": "tyre_age_laps",
+                      "expression": "`tyre_age_laps`"
+                    },
+                    {
+                      "name": "avg(clean_lap_s)",
+                      "expression": "AVG(`clean_lap_s`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Tyre Degradation"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Average clean lap time by tyre age; a steeper line means the tyre loses pace faster. Fuel burn makes all lines drift down over a stint."
+                }
+              },
+              "version": 3,
+              "mark": {
+                "lineShape": "linear"
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "tyre_age_laps",
+                  "axis": {
+                    "title": "Tyre Age (laps)"
+                  },
+                  "displayName": "Tyre Age (laps)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(clean_lap_s)",
+                  "axis": {
+                    "title": "Avg Clean Lap (s)"
+                  },
+                  "displayName": "Avg Clean Lap (s)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "compound",
+                  "legend": {
+                    "title": "Compound"
+                  },
+                  "displayName": "Compound",
+                  "scale": {
+                    "mappings": [
+                      {
+                        "color": "#E10600",
+                        "value": "SOFT"
+                      },
+                      {
+                        "color": "#FFD12E",
+                        "value": "MEDIUM"
+                      },
+                      {
+                        "color": "#E8E8E8",
+                        "value": "HARD"
+                      },
+                      {
+                        "color": "#43B02A",
+                        "value": "INTERMEDIATE"
+                      },
+                      {
+                        "color": "#0067AD",
+                        "value": "WET"
+                      }
+                    ],
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "table_stint_summary",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "717919e7",
+                  "fields": [
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "team_name",
+                      "expression": "`team_name`"
+                    },
+                    {
+                      "name": "stint_number",
+                      "expression": "`stint_number`"
+                    },
+                    {
+                      "name": "compound",
+                      "expression": "`compound`"
+                    },
+                    {
+                      "name": "lap_from",
+                      "expression": "`lap_from`"
+                    },
+                    {
+                      "name": "lap_to",
+                      "expression": "`lap_to`"
+                    },
+                    {
+                      "name": "laps",
+                      "expression": "`laps`"
+                    },
+                    {
+                      "name": "avg_clean_lap_s",
+                      "expression": "`avg_clean_lap_s`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Stint Summary"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "One row per driver stint. Average pace uses clean laps only; compare stints with care because fuel load drops over the race."
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "name_acronym",
+                    "displayName": "Driver"
+                  },
+                  {
+                    "fieldName": "team_name",
+                    "displayName": "Team"
+                  },
+                  {
+                    "fieldName": "stint_number",
+                    "displayName": "Stint"
+                  },
+                  {
+                    "fieldName": "compound",
+                    "displayName": "Tyre"
+                  },
+                  {
+                    "fieldName": "lap_from",
+                    "displayName": "From Lap"
+                  },
+                  {
+                    "fieldName": "lap_to",
+                    "displayName": "To Lap"
+                  },
+                  {
+                    "fieldName": "laps",
+                    "displayName": "Laps"
+                  },
+                  {
+                    "fieldName": "avg_clean_lap_s",
+                    "displayName": "Avg Clean Lap (s)"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 10,
+            "width": 6,
+            "height": 7
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
     }
   ],
   "uiSettings": {
