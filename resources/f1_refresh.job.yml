@@ -40,3 +40,10 @@ resources:
               outcome: "false"
           notebook_task:
             notebook_path: ../jobs/report_bad_data.ipynb
+
+        - task_key: refresh_dashboard       # runs only on the true branch
+          depends_on:
+            - task_key: is_data_ok
+              outcome: "true"
+          dashboard_task:
+            dashboard_id: ${resources.dashboards.f1_dashboard.id}

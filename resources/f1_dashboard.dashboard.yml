@@ -1,0 +1,7 @@
+# AI/BI dashboard deployed from the .lvdash.json source in dashboards/.
+resources:
+  dashboards:
+    f1_dashboard:
+      display_name: F1 Lakehouse Analytics
+      file_path: "../dashboards/F1 Lakehouse Analytics.lvdash.json"
+      warehouse_id: ${var.warehouse_id}
