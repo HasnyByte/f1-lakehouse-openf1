@@ -120,6 +120,30 @@
         "FROM f1.gold.race_conditions\n",
         "ORDER BY season, round, session_name"
       ]
+    },
+    {
+      "name": "cd2fbfb3",
+      "displayName": "telemetry",
+      "queryLines": [
+        "SELECT season, meeting_name, session_name, session_key,\n",
+        "  name_acronym, team_name, lap_number, lap_duration,\n",
+        "  distance_m, lap_time_s, speed, throttle, brake, n_gear, drs, x, y\n",
+        "FROM f1.gold.telemetry_compare"
+      ]
+    },
+    {
+      "name": "f6f60b70",
+      "displayName": "telemetry_laps",
+      "queryLines": [
+        "SELECT season, meeting_name, session_name, name_acronym, team_name,\n",
+        "  lap_number, lap_duration,\n",
+        "  round(lap_duration - min(lap_duration) OVER (PARTITION BY season, meeting_name, session_name), 3) AS gap_to_fastest_s,\n",
+        "  max(speed) AS top_speed_kmh,\n",
+        "  round(max(distance_m)) AS lap_distance_m\n",
+        "FROM f1.gold.telemetry_compare\n",
+        "GROUP BY season, meeting_name, session_name, session_key, name_acronym, team_name, lap_number, lap_duration\n",
+        "ORDER BY season, meeting_name, session_name, lap_duration"
+      ]
     }
   ],
   "pages": [
@@ -3430,6 +3454,982 @@
           "position": {
             "x": 6,
             "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "5c3d421d",
+      "displayName": "Telemetry",
+      "layout": [
+        {
+          "widget": {
+            "name": "season",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90e6ca16889ca8625567172c3a_season",
+                "query": {
+                  "datasetName": "cd2fbfb3",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "season_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90f10d19d5a28d85bb0b39cd3a_season",
+                "query": {
+                  "datasetName": "f6f60b70",
+                  "fields": [
+                    {
+                      "name": "season",
+                      "expression": "`season`"
+                    },
+                    {
+                      "name": "season_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "disallowAll": true,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "INTEGER",
+                    "values": [
+                      {
+                        "value": "2026"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Season",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "season",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90e6ca16889ca8625567172c3a_season"
+                  },
+                  {
+                    "fieldName": "season",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90f10d19d5a28d85bb0b39cd3a_season"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "grand-prix",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90e6ca16889ca8625567172c3a_meeting_name",
+                "query": {
+                  "datasetName": "cd2fbfb3",
+                  "fields": [
+                    {
+                      "name": "meeting_name",
+                      "expression": "`meeting_name`"
+                    },
+                    {
+                      "name": "meeting_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90f10d19d5a28d85bb0b39cd3a_meeting_name",
+                "query": {
+                  "datasetName": "f6f60b70",
+                  "fields": [
+                    {
+                      "name": "meeting_name",
+                      "expression": "`meeting_name`"
+                    },
+                    {
+                      "name": "meeting_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "disallowAll": true,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Abu Dhabi Grand Prix"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Grand Prix",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "meeting_name",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90e6ca16889ca8625567172c3a_meeting_name"
+                  },
+                  {
+                    "fieldName": "meeting_name",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90f10d19d5a28d85bb0b39cd3a_meeting_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "session",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90e6ca16889ca8625567172c3a_session_name",
+                "query": {
+                  "datasetName": "cd2fbfb3",
+                  "fields": [
+                    {
+                      "name": "session_name",
+                      "expression": "`session_name`"
+                    },
+                    {
+                      "name": "session_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90f10d19d5a28d85bb0b39cd3a_session_name",
+                "query": {
+                  "datasetName": "f6f60b70",
+                  "fields": [
+                    {
+                      "name": "session_name",
+                      "expression": "`session_name`"
+                    },
+                    {
+                      "name": "session_name_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "disallowAll": true,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "Qualifying"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Session",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "session_name",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90e6ca16889ca8625567172c3a_session_name"
+                  },
+                  {
+                    "fieldName": "session_name",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90f10d19d5a28d85bb0b39cd3a_session_name"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 0,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "drivers",
+            "queries": [
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90e6ca16889ca8625567172c3a_name_acronym",
+                "query": {
+                  "datasetName": "cd2fbfb3",
+                  "fields": [
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "name_acronym_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90f10d19d5a28d85bb0b39cd3a_name_acronym",
+                "query": {
+                  "datasetName": "f6f60b70",
+                  "fields": [
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "name_acronym_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "VER"
+                      },
+                      {
+                        "value": "NOR"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Drivers",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "name_acronym",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90e6ca16889ca8625567172c3a_name_acronym"
+                  },
+                  {
+                    "fieldName": "name_acronym",
+                    "queryName": "dashboards/01f1fa3f88be144e921502d4ca8be364/datasets/01f1fb90f10d19d5a28d85bb0b39cd3a_name_acronym"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 0,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_fastest_lap",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f6f60b70",
+                  "fields": [
+                    {
+                      "name": "min(lap_duration)",
+                      "expression": "MIN(`lap_duration`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Fastest Lap"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Fastest lap among the selected drivers."
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "min(lap_duration)",
+                  "format": {
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "places": 3,
+                      "type": "exact"
+                    },
+                    "type": "number-plain"
+                  },
+                  "formatTemplate": "{{ @formatted }} s",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_top_speed",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f6f60b70",
+                  "fields": [
+                    {
+                      "name": "max(top_speed_kmh)",
+                      "expression": "MAX(`top_speed_kmh`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Top Speed"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Highest speed reached on these laps."
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(top_speed_kmh)",
+                  "format": {
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "places": 0,
+                      "type": "exact"
+                    },
+                    "type": "number-plain"
+                  },
+                  "formatTemplate": "{{ @formatted }} km/h",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 1,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_lap_distance",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f6f60b70",
+                  "fields": [
+                    {
+                      "name": "avg(lap_distance_m)",
+                      "expression": "AVG(`lap_distance_m`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Lap Distance"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Lap length computed from speed x time; should match the official circuit length."
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(lap_distance_m)",
+                  "format": {
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "places": 0,
+                      "type": "exact"
+                    },
+                    "type": "number-plain"
+                  },
+                  "formatTemplate": "{{ @formatted }} m",
+                  "rowNumber": 0
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 1,
+            "width": 4,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "line_speed_trace",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cd2fbfb3",
+                  "fields": [
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "distance_m",
+                      "expression": "`distance_m`"
+                    },
+                    {
+                      "name": "avg(speed)",
+                      "expression": "AVG(`speed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Speed Trace"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Speed along each driver's fastest lap. Dips are corners (braking), peaks are straights; where one line is higher, that driver is faster at that point of the track."
+                }
+              },
+              "version": 3,
+              "mark": {
+                "lineShape": "linear"
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "distance_m",
+                  "axis": {
+                    "title": "Distance (m)"
+                  },
+                  "displayName": "Distance (m)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(speed)",
+                  "axis": {
+                    "title": "Speed (km/h)"
+                  },
+                  "displayName": "Speed (km/h)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "name_acronym",
+                  "legend": {
+                    "title": "Driver"
+                  },
+                  "displayName": "Driver",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": false
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "line_throttle_trace",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cd2fbfb3",
+                  "fields": [
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "distance_m",
+                      "expression": "`distance_m`"
+                    },
+                    {
+                      "name": "avg(throttle)",
+                      "expression": "AVG(`throttle`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Throttle"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Throttle pedal 0-100%. Earlier return to 100% after a corner means better traction and exit."
+                }
+              },
+              "version": 3,
+              "mark": {
+                "lineShape": "linear"
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "distance_m",
+                  "axis": {
+                    "title": "Distance (m)"
+                  },
+                  "displayName": "Distance (m)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(throttle)",
+                  "axis": {
+                    "title": "Throttle (%)"
+                  },
+                  "displayName": "Throttle (%)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "name_acronym",
+                  "legend": {
+                    "title": "Driver"
+                  },
+                  "displayName": "Driver",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": false
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "line_gear_trace",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cd2fbfb3",
+                  "fields": [
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "distance_m",
+                      "expression": "`distance_m`"
+                    },
+                    {
+                      "name": "avg(n_gear)",
+                      "expression": "AVG(`n_gear`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Gear"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Gear used along the lap (1-8). Lowest gear marks the slowest corners."
+                }
+              },
+              "version": 3,
+              "mark": {
+                "lineShape": "linear"
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "distance_m",
+                  "axis": {
+                    "title": "Distance (m)"
+                  },
+                  "displayName": "Distance (m)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(n_gear)",
+                  "axis": {
+                    "title": "Gear"
+                  },
+                  "displayName": "Gear",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "name_acronym",
+                  "legend": {
+                    "title": "Driver"
+                  },
+                  "displayName": "Driver",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": false
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 9,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "scatter_track_map",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "cd2fbfb3",
+                  "fields": [
+                    {
+                      "name": "n_gear",
+                      "expression": "`n_gear`"
+                    },
+                    {
+                      "name": "x",
+                      "expression": "`x`"
+                    },
+                    {
+                      "name": "y",
+                      "expression": "`y`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Track Map"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Circuit shape from car position; color shows the gear used at each point."
+                }
+              },
+              "version": 3,
+              "widgetType": "scatter",
+              "encodings": {
+                "x": {
+                  "fieldName": "x",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "displayName": "x",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "y",
+                  "axis": {
+                    "hideTitle": true
+                  },
+                  "displayName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "n_gear",
+                  "legend": {
+                    "title": "Gear"
+                  },
+                  "displayName": "Gear",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "label": {
+                  "show": false
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "table_fastest_laps",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "f6f60b70",
+                  "fields": [
+                    {
+                      "name": "name_acronym",
+                      "expression": "`name_acronym`"
+                    },
+                    {
+                      "name": "team_name",
+                      "expression": "`team_name`"
+                    },
+                    {
+                      "name": "lap_number",
+                      "expression": "`lap_number`"
+                    },
+                    {
+                      "name": "lap_duration",
+                      "expression": "`lap_duration`"
+                    },
+                    {
+                      "name": "gap_to_fastest_s",
+                      "expression": "`gap_to_fastest_s`"
+                    },
+                    {
+                      "name": "top_speed_kmh",
+                      "expression": "`top_speed_kmh`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "showDescription": true,
+                "title": {
+                  "fields": [],
+                  "value": "Fastest Laps"
+                },
+                "description": {
+                  "fields": [],
+                  "value": "Each driver's fastest clean lap in this session, fastest first."
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "name_acronym",
+                    "displayName": "Driver"
+                  },
+                  {
+                    "fieldName": "team_name",
+                    "displayName": "Team"
+                  },
+                  {
+                    "fieldName": "lap_number",
+                    "displayName": "Lap"
+                  },
+                  {
+                    "fieldName": "lap_duration",
+                    "displayName": "Lap Time (s)"
+                  },
+                  {
+                    "fieldName": "gap_to_fastest_s",
+                    "displayName": "Gap (s)"
+                  },
+                  {
+                    "fieldName": "top_speed_kmh",
+                    "displayName": "Top Speed"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 15,
             "width": 6,
             "height": 6
           }
